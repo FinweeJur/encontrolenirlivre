@@ -62,6 +62,13 @@
     box-shadow:0 8px 20px rgba(179,38,30,.28)}
   button:disabled{opacity:.6;cursor:wait}
   .nota{font-size:.78rem;color:var(--tinta2);margin:.8rem 0 0;text-align:center}
+  .prazo{display:inline-block;margin:.9rem 0 0;background:rgba(242,201,76,.14);
+    border:1px solid rgba(242,201,76,.5);color:#f6d873;font-weight:700;
+    font-size:.82rem;padding:.35rem .65rem;border-radius:999px}
+  .fechado{background:#fff6dd;border:1px solid #e6cf8f;border-left:6px solid var(--vermelho);
+    border-radius:12px;padding:16px 16px 8px;margin:0 0 18px;font-size:.94rem}
+  .fechado h2{margin:0 0 .5rem;font-size:1.15rem}
+  .fechado a{color:var(--vermelho);font-weight:700}
   .ok{display:none;text-align:center;padding:8px 0 4px}
   .ok.on{display:block}
   .ok .check{width:64px;height:64px;border-radius:50%;background:#2f6b3a;color:#fff;
@@ -79,9 +86,10 @@
 <body>
 <div class="folha">
   <header>
-    <span class="selo">Encontro RENAP · IPDMS · RENAJU 2026</span>
+    <span class="selo">30º Encontro da RENAP · Lenir Correia Livre</span>
     <h1>Ressarcimento de Uber e deslocamento</h1>
-    <p>João Pessoa, 11 a 14 de novembro de 2026</p>
+    <p>João Pessoa, 11 a 14 de novembro de 2026 · IPDMS e RENAJU</p>
+    <p class="prazo">Pedidos até 1º de janeiro de 2027</p>
   </header>
 
   <main>
@@ -90,6 +98,7 @@
       Cada caso será dialogado com a articulação nacional e com o representante
       do estado. O reembolso depende de disponibilidade e de decisão coletiva.
       <ul>
+        <li><strong>Pedidos até 1º de janeiro de 2027.</strong> Depois dessa data, fale com a comissão.</li>
         <li>Preencha todos os campos. Os comprovantes são opcionais: pode anexar agora ou depois, na pasta aberta.</li>
         <li>Vale foto legível ou PDF. Cada arquivo até 8 MB.</li>
         <li>Se não conseguir anexar tudo agora, envie o resto na pasta aberta.</li>
@@ -183,6 +192,15 @@
         representante do estado. Não é confirmação de reembolso.</p>
     </section>
 
+    <section class="fechado" id="fechado" hidden>
+      <h2>Prazo encerrado</h2>
+      <p>Os pedidos de ressarcimento foram recebidos até
+        <strong>1º de janeiro de 2027</strong>.</p>
+      <p>Se ainda precisa tratar de um pedido do encontro, escreva para
+        <strong>renadvspopulares@gmail.com</strong> e envie os comprovantes na
+        pasta aberta.</p>
+    </section>
+
     <div class="pasta">
       <strong>Não conseguiu anexar tudo agora?</strong><br>
       Envie os comprovantes direto na pasta aberta do Google Drive.<br>
@@ -212,6 +230,21 @@
   const okAviso = document.getElementById("okAviso");
   const pasta = "https://drive.google.com/drive/folders/1Tlrm5LaLb4EOX9lK33v80Iv-pLBLmcuv?usp=sharing";
   document.getElementById("okPasta").href = pasta;
+
+  // Fim dos pedidos: 1º de janeiro de 2027, 23h59 de Brasília. Quem chega
+  // depois vê o aviso e continua com a pasta e o e-mail da comissão.
+  const PRAZO = new Date("2027-01-01T23:59:59-03:00").getTime();
+  const fechado = document.getElementById("fechado");
+  const politica = document.getElementById("politica");
+
+  function fechar() {
+    form.style.display = "none";
+    politica.style.display = "none";
+    ok.classList.remove("on");
+    fechado.hidden = false;
+  }
+
+  if (Date.now() > PRAZO) fechar();
 
   const MAX_BYTES = 8 * 1024 * 1024, MAX_TOTAL = 20 * 1024 * 1024;
 
@@ -295,6 +328,12 @@
         method: "POST",
         body: new FormData(form),
       });
+      // 410: o servidor já passou do prazo, mesmo que o relógio do aparelho
+      // esteja adiantado ou atrasado. Fecha o formulário em vez de só dar erro.
+      if (resposta.status === 410) {
+        fechar();
+        return;
+      }
       const dados = await resposta.json().catch(() => ({}));
       if (!resposta.ok || !dados.ok) {
         throw new Error(dados.erro || "Não foi possível enviar agora.");
@@ -306,7 +345,9 @@
       ok.classList.add("on");
       ok.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (falha) {
-      mostrarErro(falha.message + " Você também pode usar a pasta aberta.");
+      const texto = String(falha && falha.message ? falha.message : "");
+      const dica = /pasta|e-mail|email/i.test(texto) ? "" : " Você também pode usar a pasta aberta.";
+      mostrarErro((texto || "Não foi possível enviar agora.") + dica);
     } finally {
       botao.disabled = false;
       botao.textContent = "Enviar pedido";

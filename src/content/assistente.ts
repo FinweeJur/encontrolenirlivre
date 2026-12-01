@@ -144,7 +144,7 @@ Reportagem sobre Lenir Correia (A Nova Democracia): ${evento.links.materia}
 Página do seminário: https://seminariovenasabiertas.pages.dev/
 Página do 30º Encontro da RENAP: https://encontrolenirlivre.pages.dev/
 Lançamentos de livros: https://encontrolenirlivre.pages.dev/lancamentos
-Ressarcimento de Uber e deslocamento: https://encontrolenirlivre.pages.dev/ressarcimento
+Ressarcimento de Uber e deslocamento (pedidos até 1º de janeiro de 2027): https://encontrolenirlivre.pages.dev/ressarcimento
 
 OBSERVAÇÕES
 - Lenir Correia é advogada popular e liderança da luta pela terra; o encontro leva o nome dela como homenagem e pelo lema "Lenir Correia Livre".
@@ -304,7 +304,7 @@ export const RESPOSTAS_LOCAIS: ReadonlyArray<RespostaCurada> = [
   {
     id: "ressarcimento",
     termos: ["ressarcimento", "reembolso", "uber", "deslocamento", "comprovante de uber"],
-    resposta: "O pedido de ressarcimento de Uber e deslocamento é feito em https://encontrolenirlivre.pages.dev/ressarcimento. Informe estado, organização, encontro, chave PIX e valor; os comprovantes são opcionais. O pedido não é confirmação: será dialogado com a articulação nacional e o representante do estado.",
+    resposta: "O pedido de ressarcimento de Uber e deslocamento é feito em https://encontrolenirlivre.pages.dev/ressarcimento, até 1º de janeiro de 2027. Informe estado, organização, encontro, chave PIX e valor; os comprovantes são opcionais. O pedido não é confirmação: será dialogado com a articulação nacional e o representante do estado.",
   },
   {
     id: "lenir",

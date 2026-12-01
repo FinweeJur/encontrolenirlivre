@@ -9,6 +9,10 @@
  *
  * O token do Google fica em segredo do Cloudflare (nunca no repositório).
  * O IP não é guardado: só um contador em memória por isolate.
+ *
+ * Pedidos aceitos até 1º de janeiro de 2027. O CORS fica em `_middleware.ts`,
+ * que responde também nas respostas de erro — antes o navegador bloqueava o
+ * envio quando a página estava no domínio próprio ou no site do seminário.
  */
 
 interface Env {
@@ -36,6 +40,14 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL = 20 * 1024 * 1024;
 const EXT_OK = new Set(["jpg", "jpeg", "png", "webp", "heic", "heif", "pdf"]);
 
+/**
+ * Prazo dos pedidos: 1º de janeiro de 2027, até 23h59 no horário de Brasília.
+ * Depois disso o formulário fecha e a resposta manda falar com a comissão.
+ * O relógio vale o do servidor, não o do aparelho de quem preenche.
+ */
+const PRAZO_FIM = new Date("2027-01-01T23:59:59-03:00").getTime();
+const PRAZO_TEXTO = "1º de janeiro de 2027";
+
 const janelas = new Map<string, number[]>();
 const JANELA_MS = 60_000;
 const MAX_POR_MINUTO = 5;
@@ -49,28 +61,6 @@ function json(corpo: unknown, status = 200): Response {
     },
   });
 }
-
-function cors(request: Request): Record<string, string> {
-  const origem = request.headers.get("origin");
-  const permitido =
-    origem &&
-    (origem.endsWith("encontrolenirlivre.pages.dev") ||
-      origem.endsWith("seminariovenasabiertas.pages.dev") ||
-      origem === "http://localhost:5173" ||
-      origem === "http://127.0.0.1:8788" ||
-      origem === "http://127.0.0.1:4173")
-      ? origem
-      : "https://encontrolenirlivre.pages.dev";
-  return {
-    "access-control-allow-origin": permitido,
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type",
-    "access-control-max-age": "86400",
-  };
-}
-
-export const onRequestOptions = async ({ request }: { request: Request }) =>
-  new Response(null, { status: 204, headers: cors(request) });
 
 function abusando(ip: string): boolean {
   const agora = Date.now();
@@ -209,6 +199,18 @@ export const onRequestPost = async (contexto: {
   env: Env;
 }): Promise<Response> => {
   const { request, env } = contexto;
+
+  if (Date.now() > PRAZO_FIM) {
+    return json(
+      {
+        erro:
+          `O prazo para pedidos de ressarcimento terminou em ${PRAZO_TEXTO}. ` +
+          "Escreva para renadvspopulares@gmail.com e envie os comprovantes na pasta aberta.",
+      },
+      410,
+    );
+  }
+
   const ip = request.headers.get("CF-Connecting-IP") || "sem-ip";
   if (abusando(ip)) {
     return json({ erro: "Muitos envios em pouco tempo. Tente em 1 minuto." }, 429);
@@ -321,14 +323,19 @@ export const onRequestPost = async (contexto: {
         observacoes,
       ]);
     } catch (erro) {
+      // Sem a linha na planilha o pedido não existe para a comissão. Melhor
+      // dizer a verdade, com o protocolo e um caminho que funcione, do que
+      // devolver "recebido" para algo que ninguém vai ler.
       console.log("PLANILHA_FALHOU: " + String(erro));
-      return json({
-        ok: true,
-        protocolo,
-        aviso:
-          "Comprovantes salvos, mas o registro na planilha falhou. " +
-          "Anote o protocolo e avise a comissão.",
-      });
+      return json(
+        {
+          erro:
+            `O pedido não foi registrado (protocolo ${protocolo}). ` +
+            "Envie os dados e os comprovantes para renadvspopulares@gmail.com " +
+            "ou pela pasta aberta, e avise no grupo.",
+        },
+        502,
+      );
     }
 
     return json({ ok: true, protocolo, arquivos: links.length });
@@ -341,13 +348,22 @@ export const onRequestPost = async (contexto: {
     // mandar para a pasta, que é o caminho que funciona.
     const credencial =
       detalhe.includes("Token Google") || detalhe.includes("Google não configurado");
+    // Conta acima da cota: o Google recusa qualquer escrita (comprovante ou
+    // linha na planilha) com 403. A mensagem precisa dizer isso, senão a
+    // pessoa tenta de novo e o erro se repete sem explicação.
+    const semEspaco =
+      detalhe.includes("storageQuotaExceeded") ||
+      detalhe.includes("quota has been exceeded");
 
     return json(
       {
         erro: credencial
           ? "O registro automático está fora do ar: a autorização do Google venceu. " +
             "Envie os comprovantes pela pasta aberta e avise a comissão no grupo."
-          : "Não foi possível enviar agora. Tente de novo ou use a pasta aberta.",
+          : semEspaco
+            ? "O armazenamento do Google está cheio e o envio não foi gravado. " +
+              "Mande os comprovantes para renadvspopulares@gmail.com ou pela pasta aberta."
+            : "Não foi possível enviar agora. Tente de novo ou use a pasta aberta.",
       },
       502,
     );
