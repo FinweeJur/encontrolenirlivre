@@ -299,13 +299,28 @@ export const onRequestPost = async (contexto: {
   try {
     const token = await tokenGoogle(env);
     const links: string[] = [];
+    let anexosFalharam = false;
+
     for (let i = 0; i < arquivos.length; i += 1) {
       const arquivo = arquivos[i];
       const nomeArquivo =
         `${protocolo}-${slug(nome) || "participante"}-${i + 1}.${extensao(arquivo)}`;
-      const enviado = await subirArquivo(token, env.DRIVE_FOLDER_ID, arquivo, nomeArquivo);
-      links.push(enviado.webViewLink || "");
+      try {
+        const enviado = await subirArquivo(token, env.DRIVE_FOLDER_ID, arquivo, nomeArquivo);
+        links.push(enviado.webViewLink || "");
+      } catch (falha) {
+        // Cota cheia (ou qualquer falha no anexo) não pode derrubar o pedido:
+        // a linha na planilha é o que a comissão lê. Segue sem os arquivos e
+        // avisa a pessoa para mandar pela pasta aberta.
+        console.log("ANEXO_FALHOU: " + String(falha));
+        anexosFalharam = true;
+        break;
+      }
     }
+
+    const notaAnexos = anexosFalharam
+      ? "AVISO: comprovantes não enviados pelo formulário; pedir na pasta aberta."
+      : "";
 
     try {
       await gravarLinha(token, env, [
@@ -317,10 +332,11 @@ export const onRequestPost = async (contexto: {
         encontros.map((item) => ENCONTROS[item]).join(" / "),
         pix,
         valor.toFixed(2).replace(".", ","),
-        String(arquivos.length),
-        links.join("\n"),
+        String(links.length),
+        links.join("\n") ||
+          (anexosFalharam ? "comprovantes não subiram — enviar pela pasta aberta" : ""),
         enviarDepois ? "sim" : "nao",
-        observacoes,
+        [observacoes, notaAnexos].filter(Boolean).join(" "),
       ]);
     } catch (erro) {
       // Sem a linha na planilha o pedido não existe para a comissão. Melhor
@@ -336,6 +352,17 @@ export const onRequestPost = async (contexto: {
         },
         502,
       );
+    }
+
+    if (anexosFalharam) {
+      return json({
+        ok: true,
+        protocolo,
+        arquivos: links.length,
+        aviso:
+          "Pedido registrado. Os comprovantes não subiram: envie pela pasta " +
+          "aberta ou para renadvspopulares@gmail.com, citando o protocolo.",
+      });
     }
 
     return json({ ok: true, protocolo, arquivos: links.length });
